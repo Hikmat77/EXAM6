@@ -2,6 +2,7 @@ using System.Net;
 using Application.DTOs.departments;
 using Application.Interfaces;
 using Application.Responses;
+using Domain.Filters;
 using Domain.Interfaces;
 using Domain.Models;
 using Microsoft.Extensions.Logging;
@@ -10,73 +11,85 @@ namespace Application.Services;
 
 public class DepartmentService(
     IDepartmentRepository departmentRepository,
-    IEmployeeRepository employeeRepository,
     ILogger<DepartmentService> logger) : IDepartmentService
 {
-    private IDepartmentRepository repository = departmentRepository;
-    private IEmployeeRepository emprepository = employeeRepository;
-    private ILogger<DepartmentService> _logger = logger;
+    private readonly IDepartmentRepository _repository = departmentRepository;
+    private readonly ILogger<DepartmentService> _logger = logger;
 
     public async Task<ApiResponse<bool>> AddDepartmentAsync(CreateDepartmentDto dto)
     {
-        var department = new Department()
+        var added = await _repository.AddDepartmentAsync(new Department
         {
-            Name = dto.Name,
-            Description = dto.Description,
+            Name = dto.Name.Trim(),
+            Description = dto.Description.Trim(),
             CreatedAt = DateTime.UtcNow
-        };
-        var res = await repository.AddDepartmentAsync(department);
-        return res == true
-        ? new ApiResponse<bool>(HttpStatusCode.OK, "Added!", res)
-        : new ApiResponse<bool>(HttpStatusCode.InternalServerError, "Not added.", res);
+        });
+        return added
+            ? ApiResponse<bool>.SuccessResponse(true, "Added!", HttpStatusCode.Created)
+            : ApiResponse<bool>.FailureResponse("Department was not added.", HttpStatusCode.InternalServerError);
     }
 
     public async Task<ApiResponse<bool>> DeleteDepartmentAsync(int id)
     {
-        var res = await repository.DeleteDepartmentAsync(id);
-        return res == true
-        ? new ApiResponse<bool>(HttpStatusCode.OK, "Deleted!", res)
-        : new ApiResponse<bool>(HttpStatusCode.InternalServerError, "Not deleted.", res);
+        var department = await _repository.GetDepartmentAsync(id);
+        if (department is null)
+            return ApiResponse<bool>.FailureResponse("Department not found.", HttpStatusCode.NotFound);
+
+        _logger.LogInformation("Hard-deleting department {DepartmentId}", id);
+        var deleted = await _repository.DeleteDepartmentAsync(id);
+        return deleted
+            ? ApiResponse<bool>.SuccessResponse(true, "Deleted!")
+            : ApiResponse<bool>.FailureResponse("Department could not be deleted.", HttpStatusCode.Conflict);
+    }
+
+    public async Task<ApiResponse<bool>> DeactivateDepartmentAsync(int id)
+    {
+        var deactivated = await _repository.DeactivateDepartmentAsync(id);
+        return deactivated
+            ? ApiResponse<bool>.SuccessResponse(true, "Department deactivated.")
+            : ApiResponse<bool>.FailureResponse("Department not found or already inactive.", HttpStatusCode.NotFound);
     }
 
     public async Task<ApiResponse<DepartmentDto>> GetDepartmentAsync(int id)
     {
-        var department = await repository.GetDepartmentAsync(id);
-        var res = new DepartmentDto()
-        {
-            Id = department.Id,
-            Name = department.Name,
-            Description = department.Description,
-            CreatedAt = department.CreatedAt
-        };
-        return new ApiResponse<DepartmentDto>(HttpStatusCode.OK, "Department with given id.", res);
+        var department = await _repository.GetDepartmentAsync(id);
+        return department is null
+            ? ApiResponse<DepartmentDto>.FailureResponse("Department not found.", HttpStatusCode.NotFound)
+            : ApiResponse<DepartmentDto>.SuccessResponse(ToDto(department), "Department with given id.");
     }
 
-    public async Task<ApiResponse<List<DepartmentDto>>> GetDepartmentsAsync()
+    public async Task<ApiResponse<PagedResponse<DepartmentDto>>> GetDepartmentsAsync(DepartmentFilter filter)
     {
-        var departments = await repository.GetDepartmentsAsync();
-        var res = departments.Select(x => new DepartmentDto()
+        var result = await _repository.GetDepartmentsAsync(filter);
+        return ApiResponse<PagedResponse<DepartmentDto>>.SuccessResponse(new PagedResponse<DepartmentDto>
         {
-            Id = x.Id,
-            Name = x.Name,
-            Description = x.Description,
-            CreatedAt = x.CreatedAt
-        }).ToList();
-        return new ApiResponse<List<DepartmentDto>>(HttpStatusCode.OK, "List of departments.", res);
+            Items = result.Items.Select(ToDto).ToList(),
+            PageNumber = result.PageNumber,
+            PageSize = result.PageSize,
+            TotalCount = result.TotalCount,
+            TotalPages = result.TotalPages
+        }, "List of departments.");
     }
 
     public async Task<ApiResponse<bool>> UpdateDepartmentAsync(int id, UpdateDepartmentDto dto)
     {
-        var department = new Department()
+        var updated = await _repository.UpdateDepartmentAsync(new Department
         {
             Id = id,
-            Name = dto.Name,
-            Description = dto.Description
-        };
-
-        var res = await repository.UpdateDepartmentAsync(department);
-        return res == true
-            ? new ApiResponse<bool>(HttpStatusCode.OK, "Updated!", res)
-            : new ApiResponse<bool>(HttpStatusCode.InternalServerError, "Not updated.", res);
+            Name = dto.Name.Trim(),
+            Description = dto.Description.Trim()
+        });
+        return updated
+            ? ApiResponse<bool>.SuccessResponse(true, "Updated!")
+            : ApiResponse<bool>.FailureResponse("Department not found.", HttpStatusCode.NotFound);
     }
+
+    private static DepartmentDto ToDto(Department department) => new()
+    {
+        Id = department.Id,
+        Name = department.Name,
+        Description = department.Description,
+        CreatedAt = department.CreatedAt,
+        IsActive = department.IsActive
+    };
 }

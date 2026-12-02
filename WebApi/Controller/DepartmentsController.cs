@@ -1,51 +1,60 @@
 using Application.DTOs.departments;
 using Application.Interfaces;
-using Application.Responses;
+using Domain.Filters;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebAPI.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
-public class DepartmentsController(
-    IDepartmentService departmentService,
-    ILogger<DepartmentsController> logger) : ControllerBase
+public class DepartmentsController(IDepartmentService service, ILogger<DepartmentsController> logger)
+    : ApiControllerBase
 {
-    private IDepartmentService service = departmentService;
-    private ILogger<DepartmentsController> _logger = logger;
-
+    [Authorize(Roles = "Admin")]
     [HttpPost]
-    public async Task<ApiResponse<bool>> AddDepartment(CreateDepartmentDto dto)
+    public async Task<IActionResult> AddDepartment(CreateDepartmentDto dto)
     {
-        _logger.LogInformation("POST api/Departments {date}", DateTime.Now);
-        return await service.AddDepartmentAsync(dto);
+        logger.LogInformation("POST api/Departments {date}", DateTime.UtcNow);
+        return Respond(await service.AddDepartmentAsync(dto));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
-    public async Task<ApiResponse<bool>> UpdateDepartment(int id, UpdateDepartmentDto dto)
+    public async Task<IActionResult> UpdateDepartment(int id, UpdateDepartmentDto dto)
     {
-        _logger.LogInformation("PUT api/Departments/{id} {date}", id, DateTime.Now);
-        return await service.UpdateDepartmentAsync(id, dto);
+        logger.LogInformation("PUT api/Departments/{id} {date}", id, DateTime.UtcNow);
+        return Respond(await service.UpdateDepartmentAsync(id, dto));
     }
 
-    [HttpDelete]
-    public async Task<ApiResponse<bool>> DeleteDepartment(int id)
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteDepartment(int id)
     {
-        _logger.LogInformation("DELETE api/Departments?id={id} {date}", id, DateTime.Now);
-        return await service.DeleteDepartmentAsync(id);
+        logger.LogInformation("DELETE api/Departments/{id} {date}", id, DateTime.UtcNow);
+        return Respond(await service.DeleteDepartmentAsync(id));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/deactivate")]
+    public async Task<IActionResult> DeactivateDepartment(int id)
+    {
+        logger.LogInformation("PATCH api/Departments/{id}/deactivate {date}", id, DateTime.UtcNow);
+        return Respond(await service.DeactivateDepartmentAsync(id));
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ApiResponse<DepartmentDto>> GetDepartment(int id)
+    public async Task<IActionResult> GetDepartment(int id)
     {
-        _logger.LogInformation("GET api/Departments/{id} {date}", id, DateTime.Now);
-        return await service.GetDepartmentAsync(id);
+        logger.LogInformation("GET api/Departments/{id} {date}", id, DateTime.UtcNow);
+        return Respond(await service.GetDepartmentAsync(id));
     }
 
     [HttpGet]
-    public async Task<ApiResponse<List<DepartmentDto>>> GetDepartments()
+    public async Task<IActionResult> GetDepartments([FromQuery] DepartmentFilter filter)
     {
-        _logger.LogInformation("GET api/Departments {date}", DateTime.Now);
-        return await service.GetDepartmentsAsync();
+        logger.LogInformation("GET api/Departments {date}", DateTime.UtcNow);
+        return Respond(await service.GetDepartmentsAsync(filter));
     }
 }

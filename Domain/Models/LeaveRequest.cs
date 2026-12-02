@@ -12,5 +12,6 @@ public class LeaveRequest
     public LeaveStatus Status { get; set; }
     public string Reason { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public bool IsActive { get; set; } = true;
     public Employee? Employee { get; set; }
 }

@@ -1,45 +1,52 @@
 using Application.DTOs.leaverequests;
 using Application.Interfaces;
-using Application.Responses;
-using Domain.Enums;
+using Domain.Filters;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebAPI.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
-public class LeaveRequestsController(
-    ILeaveRequestService leaveRequestService,
-    ILogger<LeaveRequestsController> logger) : ControllerBase
+public class LeaveRequestsController(ILeaveRequestService service, ILogger<LeaveRequestsController> logger)
+    : ApiControllerBase
 {
-    private ILeaveRequestService service = leaveRequestService;
-    private ILogger<LeaveRequestsController> _logger = logger;
-
     [HttpPost]
-    public async Task<ApiResponse<bool>> AddLeaveRequest(CreateLeaveRequestDto dto)
+    public async Task<IActionResult> AddLeaveRequest(CreateLeaveRequestDto dto)
     {
-        _logger.LogInformation("POST api/LeaveRequests {date}", DateTime.Now);
-        return await service.AddLeaveRequestAsync(dto);
+        logger.LogInformation("POST api/LeaveRequests {date}", DateTime.UtcNow);
+        return Respond(await service.AddLeaveRequestAsync(dto));
     }
 
     [HttpGet]
-    public async Task<ApiResponse<List<LeaveRequestDto>>> GetLeaveRequests([FromQuery] LeaveStatus? status)
+    public async Task<IActionResult> GetLeaveRequests([FromQuery] LeaveRequestFilter filter)
     {
-        _logger.LogInformation("GET api/LeaveRequests {date}", DateTime.Now);
-        return await service.GetLeaveRequestsAsync(status);
+        logger.LogInformation("GET api/LeaveRequests {date}", DateTime.UtcNow);
+        return Respond(await service.GetLeaveRequestsAsync(filter));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost("{id:int}/approve")]
-    public async Task<ApiResponse<bool>> ApproveLeaveRequest(int id)
+    public async Task<IActionResult> ApproveLeaveRequest(int id)
     {
-        _logger.LogInformation("POST api/LeaveRequests/{id}/approve {date}", id, DateTime.Now);
-        return await service.ApproveLeaveRequestAsync(id);
+        logger.LogInformation("POST api/LeaveRequests/{id}/approve {date}", id, DateTime.UtcNow);
+        return Respond(await service.ApproveLeaveRequestAsync(id));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost("{id:int}/reject")]
-    public async Task<ApiResponse<bool>> RejectLeaveRequest(int id)
+    public async Task<IActionResult> RejectLeaveRequest(int id)
     {
-        _logger.LogInformation("POST api/LeaveRequests/{id}/reject {date}", id, DateTime.Now);
-        return await service.RejectLeaveRequestAsync(id);
+        logger.LogInformation("POST api/LeaveRequests/{id}/reject {date}", id, DateTime.UtcNow);
+        return Respond(await service.RejectLeaveRequestAsync(id));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/deactivate")]
+    public async Task<IActionResult> DeactivateLeaveRequest(int id)
+    {
+        logger.LogInformation("PATCH api/LeaveRequests/{id}/deactivate {date}", id, DateTime.UtcNow);
+        return Respond(await service.DeactivateLeaveRequestAsync(id));
     }
 }

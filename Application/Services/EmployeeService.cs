@@ -3,126 +3,133 @@ using Application.DTOs.employees;
 using Application.DTOs.leaverequests;
 using Application.Interfaces;
 using Application.Responses;
+using Domain.Filters;
 using Domain.Interfaces;
 using Domain.Models;
 
 namespace Application.Services;
 
-public class EmployeeService(IEmployeeRepository employeeRepository) : IEmployeeService
+public class EmployeeService(IEmployeeRepository repository, IPositionRepository positionRepository)
+    : IEmployeeService
 {
-    private readonly IEmployeeRepository _repository = employeeRepository;
-
-    public async Task<ApiResponse<List<EmployeeDto>>> GetEmployeesAsync()
+    public async Task<ApiResponse<PagedResponse<EmployeeDto>>> GetEmployeesAsync(EmployeeFilter filter)
     {
-        var employees = await _repository.GetEmployeesAsync();
-        var res = employees.Select(employee => new EmployeeDto
+        var result = await repository.GetEmployeesAsync(filter);
+        return ApiResponse<PagedResponse<EmployeeDto>>.SuccessResponse(new PagedResponse<EmployeeDto>
         {
-            Id = employee.Id,
-            FirstName = employee.FirstName,
-            LastName = employee.LastName,
-            Email = employee.Email,
-            Phone = employee.Phone,
-            HireDate = employee.HireDate,
-            Salary = employee.Salary,
-            IsActive = employee.IsActive,
-            DepartmentId = employee.DepartmentId,
-            DepartmentName = employee.Department?.Name ?? string.Empty,
-            PositionId = employee.PositionId,
-            PositionTitle = employee.Position?.Title ?? string.Empty
-        }).ToList();
-
-        return new ApiResponse<List<EmployeeDto>>(HttpStatusCode.OK, "List of employees.", res);
+            Items = result.Items.Select(ToDto).ToList(),
+            PageNumber = result.PageNumber,
+            PageSize = result.PageSize,
+            TotalCount = result.TotalCount,
+            TotalPages = result.TotalPages
+        }, "List of employees.");
     }
 
     public async Task<ApiResponse<EmployeeDto>> GetEmployeeAsync(int id)
     {
-        var employee = await _repository.GetEmployeeAsync(id);
-        if (employee == null)
-        {
-            return new ApiResponse<EmployeeDto>(HttpStatusCode.NotFound, "Employee not found.", null!);
-        }
-
-        var res = new EmployeeDto()
-        {
-            Id = employee.Id,
-            FirstName = employee.FirstName,
-            LastName = employee.LastName,
-            Email = employee.Email,
-            Phone = employee.Phone,
-            HireDate = employee.HireDate,
-            Salary = employee.Salary,
-            IsActive = employee.IsActive,
-            DepartmentId = employee.DepartmentId,
-            DepartmentName = employee.Department?.Name ?? string.Empty,
-            PositionId = employee.PositionId,
-            PositionTitle = employee.Position?.Title ?? string.Empty
-        };
-
-        return new ApiResponse<EmployeeDto>(HttpStatusCode.OK, "Employee with given id.", res);
+        var employee = await repository.GetEmployeeAsync(id);
+        return employee is null
+            ? ApiResponse<EmployeeDto>.FailureResponse("Employee not found.", HttpStatusCode.NotFound)
+            : ApiResponse<EmployeeDto>.SuccessResponse(ToDto(employee), "Employee with given id.");
     }
 
     public async Task<ApiResponse<bool>> AddEmployeeAsync(CreateEmployeeDto dto)
     {
-        var employee = new Employee()
+        var position = await positionRepository.GetPositionAsync(dto.PositionId);
+        if (position is null)
+            return ApiResponse<bool>.FailureResponse("Active position not found.", HttpStatusCode.NotFound);
+        if (dto.Salary < position.MinSalary || dto.Salary > position.MaxSalary)
+            return ApiResponse<bool>.FailureResponse(
+                "Employee salary must be within the position's salary range.", HttpStatusCode.BadRequest);
+
+        var added = await repository.AddEmployeeAsync(new Employee
         {
-            FirstName = dto.FirstName,
-            LastName = dto.LastName,
-            Email = dto.Email,
-            Phone = dto.Phone ?? string.Empty,
+            FirstName = dto.FirstName.Trim(),
+            LastName = dto.LastName.Trim(),
+            Email = dto.Email.Trim(),
+            Phone = dto.Phone?.Trim() ?? string.Empty,
             HireDate = dto.HireDate,
             Salary = dto.Salary,
             DepartmentId = dto.DepartmentId,
             PositionId = dto.PositionId,
             IsActive = true
-        };
-
-        var res = await _repository.AddEmployeeAsync(employee);
-        return res == true
-            ? new ApiResponse<bool>(HttpStatusCode.Created, "Added!", res)
-            : new ApiResponse<bool>(HttpStatusCode.InternalServerError, "Not added.", res);
+        });
+        return added
+            ? ApiResponse<bool>.SuccessResponse(true, "Added!", HttpStatusCode.Created)
+            : ApiResponse<bool>.FailureResponse("Employee could not be added.", HttpStatusCode.BadRequest);
     }
 
     public async Task<ApiResponse<bool>> UpdateEmployeeAsync(int id, UpdateEmployeeDto dto)
     {
-        var employee = new Employee()
+        var position = await positionRepository.GetPositionAsync(dto.PositionId);
+        if (position is null)
+            return ApiResponse<bool>.FailureResponse("Active position not found.", HttpStatusCode.NotFound);
+        if (dto.Salary < position.MinSalary || dto.Salary > position.MaxSalary)
+            return ApiResponse<bool>.FailureResponse(
+                "Employee salary must be within the position's salary range.", HttpStatusCode.BadRequest);
+
+        var updated = await repository.UpdateEmployeeAsync(new Employee
         {
             Id = id,
-            FirstName = dto.FirstName,
-            LastName = dto.LastName,
-            Email = dto.Email,
-            Phone = dto.Phone ?? string.Empty,
+            FirstName = dto.FirstName.Trim(),
+            LastName = dto.LastName.Trim(),
+            Email = dto.Email.Trim(),
+            Phone = dto.Phone?.Trim() ?? string.Empty,
             HireDate = dto.HireDate,
             Salary = dto.Salary,
             DepartmentId = dto.DepartmentId,
             PositionId = dto.PositionId
-        };
-
-        var res = await _repository.UpdateEmployeeAsync(employee);
-        return res == true
-            ? new ApiResponse<bool>(HttpStatusCode.NoContent, "Updated!", res)
-            : new ApiResponse<bool>(HttpStatusCode.InternalServerError, "Not updated.", res);
+        });
+        return updated
+            ? ApiResponse<bool>.SuccessResponse(true, "Updated!")
+            : ApiResponse<bool>.FailureResponse("Employee not found.", HttpStatusCode.NotFound);
     }
 
-    public async Task<ApiResponse<bool>> TerminateEmployeeAsync(int id)
-    {
-        var res = await _repository.TerminateEmployeeAsync(id);
-        return res == true
-        ? new ApiResponse<bool>(HttpStatusCode.NoContent, "Terminated!", res)
-        : new ApiResponse<bool>(HttpStatusCode.NotFound, "Employee not found.", res);
-    }
+    public async Task<ApiResponse<bool>> TerminateEmployeeAsync(int id) => await SetEmployeeInactiveAsync(id);
+
+    public async Task<ApiResponse<bool>> DeactivateEmployeeAsync(int id) => await SetEmployeeInactiveAsync(id);
 
     public async Task<ApiResponse<List<LeaveRequestDto>>> GetEmployeeLeaveRequestsAsync(int id)
     {
-        var leaveRequests = await _repository.GetEmployeeLeaveRequestsAsync(id);
-        var res = leaveRequests.Select(x => new LeaveRequestDto()
+        if (await repository.GetEmployeeAsync(id) is null)
+            return ApiResponse<List<LeaveRequestDto>>.FailureResponse("Employee not found.", HttpStatusCode.NotFound);
+        var requests = await repository.GetEmployeeLeaveRequestsAsync(id);
+        var result = requests.Select(request => new LeaveRequestDto
         {
-            Id = x.Id,
-            EmployeeId = x.EmployeeId,
-            StartDate = x.StartDate,
-            EndDate = x.EndDate,
-            Reason = x.Reason,
-            Status = x.Status
+            Id = request.Id,
+            EmployeeId = request.EmployeeId,
+            StartDate = request.StartDate,
+            EndDate = request.EndDate,
+            Reason = request.Reason,
+            Status = request.Status,
+            LeaveType = request.LeaveType,
+            CreatedAt = request.CreatedAt,
+            IsActive = request.IsActive
         }).ToList();
-        return new ApiResponse<List<LeaveRequestDto>>(HttpStatusCode.OK, "List of employee leave requests.", res);
+        return ApiResponse<List<LeaveRequestDto>>.SuccessResponse(result, "List of employee leave requests.");
     }
+
+    private async Task<ApiResponse<bool>> SetEmployeeInactiveAsync(int id)
+    {
+        var changed = await repository.DeactivateEmployeeAsync(id);
+        return changed
+            ? ApiResponse<bool>.SuccessResponse(true, "Employee deactivated.")
+            : ApiResponse<bool>.FailureResponse("Employee not found or already inactive.", HttpStatusCode.NotFound);
+    }
+
+    private static EmployeeDto ToDto(Employee employee) => new()
+    {
+        Id = employee.Id,
+        FirstName = employee.FirstName,
+        LastName = employee.LastName,
+        Email = employee.Email,
+        Phone = employee.Phone,
+        HireDate = employee.HireDate,
+        Salary = employee.Salary,
+        IsActive = employee.IsActive,
+        DepartmentId = employee.DepartmentId,
+        DepartmentName = employee.Department?.Name ?? string.Empty,
+        PositionId = employee.PositionId,
+        PositionTitle = employee.Position?.Title ?? string.Empty
+    };
 }

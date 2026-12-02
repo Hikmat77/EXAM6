@@ -1,37 +1,44 @@
 using Application.DTOs.positions;
 using Application.Interfaces;
-using Application.Responses;
+using Domain.Filters;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebAPI.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
-public class PositionsController(
-    IPositionService positionService,
-    ILogger<PositionsController> logger) : ControllerBase
+public class PositionsController(IPositionService service, ILogger<PositionsController> logger)
+    : ApiControllerBase
 {
-    private IPositionService service = positionService;
-    private ILogger<PositionsController> _logger = logger;
-
+    [Authorize(Roles = "Admin")]
     [HttpPost]
-    public async Task<ApiResponse<bool>> AddPosition(CreatePositionDto dto)
+    public async Task<IActionResult> AddPosition(CreatePositionDto dto)
     {
-        _logger.LogInformation("POST api/Positions {date}", DateTime.Now);
-        return await service.AddPositionAsync(dto);
+        logger.LogInformation("POST api/Positions {date}", DateTime.UtcNow);
+        return Respond(await service.AddPositionAsync(dto));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/deactivate")]
+    public async Task<IActionResult> DeactivatePosition(int id)
+    {
+        logger.LogInformation("PATCH api/Positions/{id}/deactivate {date}", id, DateTime.UtcNow);
+        return Respond(await service.DeactivatePositionAsync(id));
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ApiResponse<PositionDto>> GetPosition(int id)
+    public async Task<IActionResult> GetPosition(int id)
     {
-        _logger.LogInformation("GET api/Positions/{id} {date}", id, DateTime.Now);
-        return await service.GetPositionAsync(id);
+        logger.LogInformation("GET api/Positions/{id} {date}", id, DateTime.UtcNow);
+        return Respond(await service.GetPositionAsync(id));
     }
 
     [HttpGet]
-    public async Task<ApiResponse<List<PositionDto>>> GetPositions()
+    public async Task<IActionResult> GetPositions([FromQuery] PositionFilter filter)
     {
-        _logger.LogInformation("GET api/Positions {date}", DateTime.Now);
-        return await service.GetPositionsAsync();
+        logger.LogInformation("GET api/Positions {date}", DateTime.UtcNow);
+        return Respond(await service.GetPositionsAsync(filter));
     }
 }

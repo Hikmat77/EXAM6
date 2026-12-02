@@ -1,59 +1,67 @@
 using Application.DTOs.employees;
-using Application.DTOs.leaverequests;
 using Application.Interfaces;
-using Application.Responses;
+using Domain.Filters;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebAPI.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
-public class EmployeesController(
-    IEmployeeService employeeService,
-    ILogger<EmployeesController> logger) : ControllerBase
+public class EmployeesController(IEmployeeService service, ILogger<EmployeesController> logger)
+    : ApiControllerBase
 {
-    private IEmployeeService service = employeeService;
-    private ILogger<EmployeesController> _logger = logger;
-
     [HttpGet]
-    public async Task<ApiResponse<List<EmployeeDto>>> GetEmployees()
+    public async Task<IActionResult> GetEmployees([FromQuery] EmployeeFilter filter)
     {
-        _logger.LogInformation("GET api/Employees {date}", DateTime.Now);
-        return await service.GetEmployeesAsync();
+        logger.LogInformation("GET api/Employees {date}", DateTime.UtcNow);
+        return Respond(await service.GetEmployeesAsync(filter));
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ApiResponse<EmployeeDto>> GetEmployee(int id)
+    public async Task<IActionResult> GetEmployee(int id)
     {
-        _logger.LogInformation("GET api/Employees/{id} {date}", id, DateTime.Now);
-        return await service.GetEmployeeAsync(id);
+        logger.LogInformation("GET api/Employees/{id} {date}", id, DateTime.UtcNow);
+        return Respond(await service.GetEmployeeAsync(id));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost]
-    public async Task<ApiResponse<bool>> AddEmployee(CreateEmployeeDto dto)
+    public async Task<IActionResult> AddEmployee(CreateEmployeeDto dto)
     {
-        _logger.LogInformation("POST api/Employees {date}", DateTime.Now);
-        return await service.AddEmployeeAsync(dto);
+        logger.LogInformation("POST api/Employees {date}", DateTime.UtcNow);
+        return Respond(await service.AddEmployeeAsync(dto));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
-    public async Task<ApiResponse<bool>> UpdateEmployee(int id, UpdateEmployeeDto dto)
+    public async Task<IActionResult> UpdateEmployee(int id, UpdateEmployeeDto dto)
     {
-        _logger.LogInformation("PUT api/Employees/{id} {date}", id, DateTime.Now);
-        return await service.UpdateEmployeeAsync(id, dto);
+        logger.LogInformation("PUT api/Employees/{id} {date}", id, DateTime.UtcNow);
+        return Respond(await service.UpdateEmployeeAsync(id, dto));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost("{id:int}/terminate")]
-    public async Task<ApiResponse<bool>> TerminateEmployee(int id)
+    public async Task<IActionResult> TerminateEmployee(int id)
     {
-        _logger.LogInformation("POST api/Employees/{id}/terminate {date}", id, DateTime.Now);
-        return await service.TerminateEmployeeAsync(id);
+        logger.LogInformation("POST api/Employees/{id}/terminate {date}", id, DateTime.UtcNow);
+        return Respond(await service.TerminateEmployeeAsync(id));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/deactivate")]
+    public async Task<IActionResult> DeactivateEmployee(int id)
+    {
+        logger.LogInformation("PATCH api/Employees/{id}/deactivate {date}", id, DateTime.UtcNow);
+        return Respond(await service.DeactivateEmployeeAsync(id));
     }
 
     [HttpGet("{id:int}/leave-requests")]
-    public async Task<ApiResponse<List<LeaveRequestDto>>> GetEmployeeLeaveRequests(int id)
+    public async Task<IActionResult> GetEmployeeLeaveRequests(int id)
     {
-        _logger.LogInformation("GET api/Employees/{id}/leave-requests {date}", id, DateTime.Now);
-        return await service.GetEmployeeLeaveRequestsAsync(id);
+        logger.LogInformation("GET api/Employees/{id}/leave-requests {date}", id, DateTime.UtcNow);
+        return Respond(await service.GetEmployeeLeaveRequestsAsync(id));
     }
 }
